@@ -457,19 +457,28 @@ namespace ME3TweaksCore.Helpers
             bool result = true;
             foreach (string file in Directory.GetFiles(targetDirectory))
             {
-                File.SetAttributes(file, FileAttributes.Normal); //remove read only
                 try
                 {
-                    //Debug.WriteLine("Deleting file: " + file);
+                    File.SetAttributes(file, FileAttributes.Normal); //remove read only
+                }
+                catch (Exception e)
+                {
+                    MLog.Error($@"Unable to normalize file attributes for '{file}'. {DescribeException(e)}");
+                    throw;
+                }
+
+                try
+                {
                     File.Delete(file);
                 }
                 catch (Exception e)
                 {
+                    MLog.Error($@"Unable to delete file '{file}'. {DescribeException(e)}");
                     if (FileLockHelper.IsFileInUseException(e))
                     {
                         // Windows does not say what has the file open, so find out so the user knows what to close
                         var lockingProcesses = FileLockHelper.DescribeLockingProcesses(file);
-                        MLog.Error($@"Unable to delete file: {file}. It is in use by: {lockingProcesses ?? @"(could not be determined)"}");
+                        MLog.Error($@"Processes using '{file}': {lockingProcesses ?? @"(could not be determined)"}");
                         if (throwOnFailed)
                         {
                             throw new IOException(lockingProcesses != null
@@ -480,7 +489,6 @@ namespace ME3TweaksCore.Helpers
                         return false;
                     }
 
-                    MLog.Error($@"Unable to delete file: {file}. It may be open still: {e.Message}");
                     if (throwOnFailed)
                     {
                         throw;
@@ -498,13 +506,32 @@ namespace ME3TweaksCore.Helpers
             if (deleteDirectoryItself)
             {
                 Thread.Sleep(10); // This makes the difference between whether it works or not. Sleep(0) is not enough.
+                FileAttributes? originalAttributes = null;
+                bool clearedReadOnly = false;
+                try
+                {
+                    var attributes = File.GetAttributes(targetDirectory);
+                    originalAttributes = attributes;
+                    if ((attributes & FileAttributes.ReadOnly) != 0)
+                    {
+                        File.SetAttributes(targetDirectory, attributes & ~FileAttributes.ReadOnly);
+                        clearedReadOnly = true;
+                    }
+                }
+                catch (Exception e)
+                {
+                    var operation = originalAttributes.HasValue ? @"clear ReadOnly on" : @"read attributes for";
+                    MLog.Warning($@"Unable to {operation} directory '{targetDirectory}'. {DescribeException(e)}");
+                }
+
                 try
                 {
                     Directory.Delete(targetDirectory);
                 }
                 catch (Exception e)
                 {
-                    MLog.Error($@"Unable to delete directory: {targetDirectory}. It may be open still or may not be actually empty: {e.Message}");
+                    MLog.Error($@"Unable to delete directory '{targetDirectory}'. {DescribeException(e)} " +
+                               $@"Attributes before cleanup: {originalAttributes?.ToString() ?? @"(unavailable)"}. ReadOnly cleared: {clearedReadOnly}.");
                     if (throwOnFailed)
                     {
                         throw;
@@ -515,6 +542,8 @@ namespace ME3TweaksCore.Helpers
             }
 
             return result;
+
+            static string DescribeException(Exception exception) => $@"{exception.GetType().Name} (HRESULT 0x{exception.HResult:X8}): {exception.Message}";
         }
 
         /// <summary>
