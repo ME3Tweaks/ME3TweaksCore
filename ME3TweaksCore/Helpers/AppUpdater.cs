@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using AuthenticodeExaminer;
 using LegendaryExplorerCore.Compression;
 using LegendaryExplorerCore.Helpers;
 using ME3TweaksCore.Diagnostics;
@@ -471,12 +470,11 @@ namespace ME3TweaksCore.Helpers
         {
 #if WINDOWS
             setDialogText?.Invoke(LC.GetString(LC.string_upd_verifyingUpdate));
-            // Signature check
-            var authenticodeInspector = new FileInspector(fileToValidate);
-            var validationResult = authenticodeInspector.Validate();
-            if (validationResult != SignatureCheckResult.Valid)
+            // Signature check - must be validly signed AND signed by ME3Tweaks, not just anyone with a trusted cert
+            var signatureCheck = ME3TweaksSignatureVerifier.CheckFile(fileToValidate, out var signatureFailureReason);
+            if (signatureCheck != ME3TweaksSignatureCheckResult.Trusted)
             {
-                MLog.Error($@"The update file does not have a valid signature: {validationResult}. Update will be aborted.");
+                MLog.Error($@"The update file failed signature verification ({signatureCheck}): {signatureFailureReason}. Update will be aborted.");
                 return LC.GetString(LC.string_upd_invalidSignature);
             }
 #endif

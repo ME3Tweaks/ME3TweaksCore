@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -22,7 +21,7 @@ namespace ME3TweaksCore.Helpers
         public class BuildSigner
         {
             /// <summary>
-            /// The name on the signature to verify against
+            /// The name on the signature. No longer used for certificate verification
             /// </summary>
             public string SigningName { get; set; }
 
@@ -68,7 +67,8 @@ namespace ME3TweaksCore.Helpers
             if (HasReadBuildInfo)
                 return;
 
-            var info = new FileInspector(MLibraryConsumer.GetExecutablePath());
+            var exePath = MLibraryConsumer.GetExecutablePath();
+            var info = new FileInspector(exePath);
             var signTime = info.GetSignatures().FirstOrDefault()?.TimestampSignatures.FirstOrDefault()?.TimestampDateTime?.UtcDateTime;
 
             if (signTime != null && signTime.HasValue)
@@ -76,22 +76,18 @@ namespace ME3TweaksCore.Helpers
                 // This executable is signed
                 BuildDate = signTime.Value;
                 BuildDateString = GetDateString(signTime.Value);
-                var signer = info.GetSignatures().FirstOrDefault()?.SigningCertificate?.GetNameInfo(X509NameType.SimpleName, false);
-                if (allowedSigners != null && allowedSigners.Any())
+
+                // 11/21/2026 Security Hardening
+                var signatureCheck = ME3TweaksSignatureVerifier.CheckFile(exePath, out var signatureFailureReason);
+                if (signatureCheck == ME3TweaksSignatureCheckResult.Trusted)
                 {
-                    if (signer != null && allowedSigners.FirstOrDefault(x => x.SigningName == signer) != null)
-                    {
-                        IsSigned = true;
-                        MLog.Information($@"Build signed by {allowedSigners.FirstOrDefault(x => x.SigningName == signer).DisplayName}. Build date: " + BuildDate);
-                    }
-                    else
-                    {
-                        MLog.Error($@"Build signed, but not by an authorized signer ({signer})!");
-                    }
+                    IsSigned = true;
+                    var displayName = allowedSigners?.FirstOrDefault()?.DisplayName ?? @"ME3Tweaks";
+                    MLog.Information($@"Build signed by {displayName}. Build date: " + BuildDate);
                 }
                 else
                 {
-                    MLog.Warning($@"This build is signed by {signer} - however, no signing names were provided for validation");
+                    MLog.Error($@"Build signed, but not by an authorized signer ({signatureCheck}): {signatureFailureReason}");
                 }
             }
             else
