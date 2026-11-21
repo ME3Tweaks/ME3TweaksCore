@@ -272,6 +272,7 @@ namespace ME3TweaksCore.Diagnostics
                 {
                     new DiagGameInfo(),
                     new DiagSystemInfo(),
+                    new DiagNetwork(),
                     new DiagASIInfo(),
                     new DiagBasegameFiles(),
                     new DiagInstalledDLC(),
