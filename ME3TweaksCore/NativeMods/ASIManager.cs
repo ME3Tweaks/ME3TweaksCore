@@ -624,12 +624,14 @@ namespace ME3TweaksCore.NativeMods
 
                     File.Copy(cachedPath, finalPath, true);
                     MLog.Information($@"Installed ASI to {finalPath}");
-                    TelemetryInterposer.TrackEvent(@"Installed ASI", new Dictionary<string, string>() {
-                        { @"Filename", Path.GetFileNameWithoutExtension(finalPath)}
+                    TelemetryInterposer.TrackEvent(@"Installed ASI", new Dictionary<string, string>()
+                    {
+                        {@"Game", asi.Game.ToString() },
+                        {@"Version", asi.Version.ToString() },
+                        {@"Filename", Path.GetFileNameWithoutExtension(finalPath)}
                     });
 
                     await asi.InstallDependencies(target);
-
                     return true;
                 }
             }
@@ -703,6 +705,8 @@ namespace ME3TweaksCore.NativeMods
                     MLog.Information(@"ASI successfully installed.");
                     TelemetryInterposer.TrackEvent(@"Installed ASI", new Dictionary<string, string>()
                     {
+                        {@"Game", asi.Game.ToString() },
+                        {@"Version", asi.Version.ToString() },
                         {@"Filename", Path.GetFileNameWithoutExtension(finalPath)}
                     });
 
