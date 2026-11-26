@@ -29,10 +29,16 @@ namespace ME3TweaksCore.Services.Restore
             var rsyncDestination = GetRsyncCompatiblePath(destinationPath);
 
             MLog.Information($@"Beginning rsync restore: {rsyncPath} {rsyncSource} -> {rsyncDestination}");
-            var exitCode = ExecuteRestoreUsingRsyncViaShell(rsyncSource, rsyncDestination, backupStatus, logEachFileCopied);
+            var exitCode = ExecuteRestoreUsingRsyncViaShell(rsyncPath, rsyncSource, rsyncDestination, backupStatus, logEachFileCopied);
 
             if (exitCode != 0)
             {
+                if (exitCode == 127)
+                {
+                    // This shouldn't ever get hit by supported setups, but it's better to tell the user at least something.
+                    MLog.Error($@"rsync executable was found by Mod Manager, but script failed to find it - cannot run backup.");
+                    throw new Exception(LC.GetString(LC.string_cannotLocateRsync));
+                }
                 MLog.Warning($@"rsync restore finished with exit code {exitCode}");
                 throw new Exception($@"rsync restore failed with exit code {exitCode}");
             }
@@ -73,11 +79,12 @@ namespace ME3TweaksCore.Services.Restore
         /// Creates a shell script that restores the game's backup.
         /// Script takes a single argument, a path where to output the stdout.
         /// </summary>
+        /// <param name="rsyncPath">Path to rsync executable</param>
         /// <param name="outputPath">Script will be written to this path</param>
         /// <param name="backupPath">Path to the game backup</param>
         /// <param name="destinationPath">Path to the game installtion to be restored</param>
         /// <returns></returns>
-        private static void CreateRsyncScript(string outputPath, string backupPath, string destinationPath)
+        private static void CreateRsyncScript(string rsyncPath, string outputPath, string backupPath, string destinationPath)
         {
             var shebang = @"#!/usr/bin/env bash";
             var shortFlags = @"-av"; // a Archive v Verbose
@@ -93,27 +100,20 @@ namespace ME3TweaksCore.Services.Restore
             LOG_FILE="$1"
 
             echo "Starting restore" >> "$LOG_FILE"
-
-            if [ -x "/run/host/usr/bin/rsync" ]; then
-                RSYNC_PATH="/run/host/usr/bin/rsync"
-
-                # Steam Runtime doesn't ship all required libraries.
-                LIBPOPT="$(find /run/host/usr -name libpopt.so.0 -print -quit 2>/dev/null)"
-                if [ -n "$LIBPOPT" ]; then
-                    export LD_PRELOAD="$LIBPOPT"
+            RSYNC_PATH="{rsyncPath}"
+            if [ -x "$RSYNC_PATH" ]; then 
+                # Using host's rsync with Steam Runtime libs
+                if [ "$RSYNC_PATH" = "/run/host/usr/bin/rsync" ]; then
+                    # Steam Runtime doesn't ship all required libraries. Grabbing libpopt.so.0 from host
+                    LIBPOPT="$(find /run/host/usr -name libpopt.so.0 -print -quit 2>/dev/null)"
+                    if [ -n "$LIBPOPT" ]; then
+                        export LD_PRELOAD="$LIBPOPT"
+                    fi
                 fi
-
-            elif [ -x "/run/current-system/sw/bin/rsync" ]; then
-                RSYNC_PATH="/run/current-system/sw/bin/rsync"
-
-            elif [ -x "/usr/bin/rsync" ]; then
-                RSYNC_PATH="/usr/bin/rsync"
-
-            elif [ -x "/bin/rsync" ]; then
-                RSYNC_PATH="/bin/rsync"
 
             else
                 echo "ERROR: rsync executable not found (exit code 127)" >> "$LOG_FILE"
+                echo "--- RESTORE COMPLETE (exit code 127) ---" >> "$LOG_FILE"
                 exit 127
             fi
 
@@ -133,12 +133,12 @@ namespace ME3TweaksCore.Services.Restore
             File.WriteAllText(outputPath, script.Replace("\r", "").ToCharArray()); // do not localize
         }
 
-        private int ExecuteRestoreUsingRsyncViaShell(string backupPath, string destinationPath, GameBackupStatus backupStatus, bool logEachFileCopied)
+        private int ExecuteRestoreUsingRsyncViaShell(string rsyncPath, string backupPath, string destinationPath, GameBackupStatus backupStatus, bool logEachFileCopied)
         {
             var guid = Guid.NewGuid();
             var logFile = $@"/dev/shm/binm3-rsync-{guid}.log";
             var scriptFile = $@"/dev/shm/restore-rsync-{guid}.sh";
-            CreateRsyncScript(scriptFile, backupPath, destinationPath);
+            CreateRsyncScript(rsyncPath, scriptFile, backupPath, destinationPath);
             var shellArguments = $@"{scriptFile} {QuoteCommandArgument(logFile)}";
             var shellPath = @"/bin/sh";
 
@@ -267,7 +267,12 @@ namespace ME3TweaksCore.Services.Restore
                 return;
             }
 
-            if (outputLine.StartsWith(@"Starting restore") || outputLine.StartsWith(@"sent ") || outputLine.StartsWith(@"total size is ") || outputLine.StartsWith(@"sending incremental file list") || outputLine.StartsWith(@"--- RESTORE COMPLETE") )
+            if (outputLine.StartsWith(@"Starting restore") || 
+                outputLine.StartsWith(@"sent ") || 
+                outputLine.StartsWith(@"total size is ") || 
+                outputLine.StartsWith(@"sending incremental file list") || 
+                outputLine.StartsWith(@"--- RESTORE COMPLETE") || 
+                (outputLine.StartsWith(@"ERROR:") && outputLine.Contains(@"steamrt32/gameoverlayrenderer.so") && outputLine.Contains(@"LD_PRELOAD")))
             {
                 return;
             }
