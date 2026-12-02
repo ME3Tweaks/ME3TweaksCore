@@ -102,17 +102,26 @@ namespace ME3TweaksCore.Helpers
 
             //Debug.WriteLine("IsRunning: " + gameID);
 
-            var processNames = MEDirectories.ExecutableNames(gameID).Select(Path.GetFileNameWithoutExtension);
-            try
+            var processNames = MEDirectories.ExecutableNames(gameID).Select(Path.GetFileNameWithoutExtension).ToList();
+            runningInfo.isRunning = false;
+            foreach (var process in Process.GetProcesses())
             {
-                // This is in a try catch, as things in MainModule will throw an error if accessed
-                // after the process ends, which it might during the periodic updates of this
-                runningInfo.isRunning = Process.GetProcesses().Any(x => processNames.Contains(x.ProcessName) && !IsProcessSuspended(x) &&
-                                                                        x.MainModule?.FileVersionInfo.FileMajorPart == (gameID.IsOTGame() ? 1 : 2));
-            }
-            catch
-            {
-                // don't really care
+                using (process)
+                {
+                    if (runningInfo.isRunning || !processNames.Contains(process.ProcessName))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        runningInfo.isRunning = !IsProcessSuspended(process) && process.MainModule?.FileVersionInfo.FileMajorPart == (gameID.IsOTGame() ? 1 : 2);
+                    }
+                    catch
+                    {
+                        // don't really care
+                    }
+                }
             }
 
             runningInfo.lastChecked = DateTime.Now;
@@ -136,6 +145,9 @@ namespace ME3TweaksCore.Helpers
                 case MEGame.LE3:
                     le3RunningInfo = runningInfo;
                     break;
+                case MEGame.LMP:
+                    lmpRunningInfo = runningInfo;
+                    break;
                 case MEGame.LELauncher:
                     leLauncherRunningInfo = runningInfo;
                     break;
@@ -146,17 +158,13 @@ namespace ME3TweaksCore.Helpers
 
         private static bool IsProcessSuspended(Process proc)
         {
-#if DEBUG
-            if (proc.Threads.Count == 0) return true; // App is in some weird broken state. I see this in dev machine all the time, requires a restart to fix.
-            var isWaiting = proc.Threads[0].ThreadState == ThreadState.Wait;
-            if (isWaiting)
+            if (proc.Threads.Count == 0)
             {
-                return proc.Threads[0].WaitReason == ThreadWaitReason.Suspended;
+                return true; // App is in some weird broken state. I see this in dev machine all the time, requires a restart to fix.
             }
 
-            return isWaiting;
-#endif
-            return proc.Threads[0].ThreadState == ThreadState.Wait;
+            var mainThread = proc.Threads[0];
+            return mainThread.ThreadState == ThreadState.Wait && mainThread.WaitReason == ThreadWaitReason.Suspended;
         }
 
         /// <summary>
