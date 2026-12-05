@@ -1036,5 +1036,26 @@ namespace ME3TweaksCore.Helpers
                 return false;
             }
         }
+
+        /// <summary>
+        /// Attempts to delete the file at the given path
+        /// </summary>
+        /// <param name="path"></param>
+        public static bool TryDelete(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    return true;
+                }
+            }
+            catch (Exception e)
+            {
+                MLog.Warning($@"Couldn't delete {path}: {e.Message}");
+            }
+            return false;
+        }
     }
 }

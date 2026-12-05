@@ -35,6 +35,7 @@ namespace ME3TweaksCore.GameFilesystem
         public static readonly string PrefixNexusUpdateCode = @"[NEXUSUPDATECODE]";
         public static readonly string PrefixUsesEnhancedBink = @"[USESENHANCEDBINK]";
         public static readonly string PrefixInstallTime = @"[INSTALLTIME]";
+        public static readonly string PrefixInstallSource = @"[INSTALLSOURCE]";
         public static readonly string PrefixModDescFeatureLevel = @"[MDFEATURELEVEL]";
         #endregion
 
@@ -101,7 +102,7 @@ namespace ME3TweaksCore.GameFilesystem
         /// </summary>
         /// <param name="path">Filepath to write to</param>
         /// <param name="installingAppName">The managed installer name that is writing this metacmm file. An integer indicates a Mod Manager build number</param>
-        public void WriteMetaCMM(string path, string installingAppName)
+        public void WriteMetaCMM(string path, string installingAppName, string installSource = null)
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine(ModName);
@@ -163,6 +164,12 @@ namespace ME3TweaksCore.GameFilesystem
             if (InstallTime != null)
             {
                 sb.AppendLine($@"{PrefixInstallTime}{InstallTime.Value.Ticks}");
+            }
+
+            // Mod Manager 10: Install Source
+            if (installSource != null)
+            {
+                sb.AppendLine($@"{PrefixInstallSource}{installSource}");
             }
 
 
