@@ -113,6 +113,8 @@ namespace ME3TweaksCore.Localization
         /// <param name="resourceKey"></param>
         /// <param name="interpolationItems"></param>
         /// <returns></returns>
+        private static readonly HashSet<string> ReportedBadStringKeys = new HashSet<string>();
+
         public static string GetString(string resourceKey, params object[] interpolationItems)
         {
             if (LocalizationDictionary == null)
@@ -132,7 +134,16 @@ namespace ME3TweaksCore.Localization
             catch (Exception e)
             {
                 MLog.Error($@"Error fetching string with key {resourceKey}: {e.ToString()}.");
-                TelemetryInterposer.TrackError(e, new Dictionary<string, string>() { { @"Key", resourceKey } });
+                // Only report each bad key once per session; UI bindings can hit this constantly
+                bool firstReport;
+                lock (ReportedBadStringKeys)
+                {
+                    firstReport = ReportedBadStringKeys.Add(resourceKey);
+                }
+                if (firstReport)
+                {
+                    TelemetryInterposer.TrackError(e, new Dictionary<string, string>() { { @"Key", resourceKey } });
+                }
                 // String can't be localized, so use hardcoded
                 return $"Error fetching string with key {resourceKey}: {e.ToString()}! Please report this to the developer"; // do not localize
             }
@@ -145,7 +156,7 @@ namespace ME3TweaksCore.Localization
                 return foundString;
             }
 
-            TelemetryInterposer.TrackEvent("M3C NonLocalized String", new Dictionary<string, string>() { { @"Key", resourceKey } });
+            // Caller's catch reports this (once per key) when the null blows up, so no separate event here
             return null;
         }
     }
